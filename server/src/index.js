@@ -1,0 +1,62 @@
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import dotenv from 'dotenv';
+import fs from 'fs';
+import photosRouter from './routes/photos.js';
+import checkoutRouter, { webhookRouter } from './routes/checkout.js';
+
+// Setup environment variables
+dotenv.config();
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Enable CORS
+app.use(cors({
+  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  credentials: true
+}));
+
+// Stripe Webhook needs the raw body, so we mount it BEFORE the global body parser
+app.use('/api/checkout/webhook', express.raw({ type: 'application/json' }), webhookRouter);
+
+// Body parser for all other routes
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Ensure upload directory exists
+const uploadsDir = path.join(__dirname, '../uploads');
+if (!fs.existsSync(uploadsDir)) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
+
+// Serve uploaded images statically
+app.use('/uploads', express.static(uploadsDir));
+
+// Health check endpoint
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', timestamp: new Date() });
+});
+
+// Photo API routes
+app.use('/api/photos', photosRouter);
+
+// Checkout API routes
+app.use('/api/checkout', checkoutRouter);
+
+// Global Error Handler
+app.use((err, req, res, next) => {
+  console.error(err.stack);
+  res.status(500).json({ error: err.message || 'Internal Server Error' });
+});
+
+// Start Server
+app.listen(PORT, () => {
+  console.log(`✨ Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+  console.log(`📁 Uploads served at http://localhost:${PORT}/uploads/`);
+});

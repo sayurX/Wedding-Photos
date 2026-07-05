@@ -1,0 +1,16 @@
+{
+  "name": "wedding-photos-root",
+  "version": "1.0.0",
+  "description": "Root orchestration for full-stack WeddingPhotos platform",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && npm install --prefix client && npm install --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "dev": "concurrently \"npm run dev:client\" \"npm run dev:server\""
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

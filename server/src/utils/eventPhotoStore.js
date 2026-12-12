@@ -87,3 +87,31 @@ export function deleteEventPhoto(orderId, photoId) {
   writePhotosMap(map);
   return removed;
 }
+
+/**
+ * Returns a flat array of all photos across all events sorted newest-first.
+ */
+export function getAllEventPhotos() {
+  const map = readPhotosMap();
+  const flat = [];
+  for (const [orderId, list] of Object.entries(map)) {
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        flat.push({ ...item, orderId: item.orderId || orderId });
+      }
+    }
+  }
+  return flat.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+}
+
+/**
+ * Removes all photos belonging to an orderId and returns the removed photo records.
+ */
+export function deleteAllEventPhotos(orderId) {
+  const map = readPhotosMap();
+  const existing = Array.isArray(map[orderId]) ? map[orderId] : [];
+  if (existing.length === 0) return [];
+  delete map[orderId];
+  writePhotosMap(map);
+  return existing;
+}

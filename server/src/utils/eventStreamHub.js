@@ -53,3 +53,19 @@ export function broadcastEvent(orderId, eventName, payload) {
     }
   }
 }
+
+const ADMIN_CHANNEL = '__admin__';
+
+/**
+ * Registers an SSE stream for the global admin dashboard.
+ */
+export function subscribeAdmin(req, res) {
+  subscribeToEvent(ADMIN_CHANNEL, req, res);
+}
+
+/**
+ * Pushes a named SSE event to all connected admin dashboard tabs.
+ */
+export function broadcastAdmin(eventName, payload = {}) {
+  broadcastEvent(ADMIN_CHANNEL, eventName, payload);
+}

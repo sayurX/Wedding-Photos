@@ -3392,3 +3392,228 @@ a {
     padding: 0.9rem 1.15rem;
   }
 }
+
+/* ==========================================================================
+   CAMERO ADMIN DASHBOARD
+   ========================================================================== */
+
+.admin-page {
+  background-color: var(--bg-black);
+  color: var(--text-primary);
+  min-height: 100vh;
+  padding: 2.5rem 4% 5rem;
+}
+
+.admin-container {
+  max-width: 1360px;
+  margin: 0 auto;
+}
+
+.admin-login-wrap {
+  min-height: calc(100vh - 5rem);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-login-card {
+  width: 100%;
+  max-width: 460px;
+  background-color: var(--bg-dark-gray);
+  border: 1px solid var(--border-dark);
+  padding: 2.75rem 2.25rem;
+}
+
+.admin-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.25rem;
+  padding-bottom: 1.75rem;
+  border-bottom: 1px solid var(--border-dark);
+  margin-bottom: 2rem;
+}
+
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
+  margin-bottom: 2.25rem;
+}
+
+.admin-split-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.admin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-dark);
+  background-color: var(--bg-dark-gray);
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+}
+
+.admin-table th {
+  text-align: left;
+  padding: 0.95rem 1rem;
+  border-bottom: 1px solid var(--border-dark);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 1rem;
+  border-bottom: 1px solid var(--border-dark);
+  color: var(--text-primary);
+  vertical-align: middle;
+}
+
+.admin-table tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-status-pill {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  border: 1px solid var(--border-light);
+  color: var(--text-secondary);
+}
+
+.admin-status-pill.paid,
+.admin-status-pill.replied {
+  border-color: var(--primary-gold);
+  color: var(--primary-gold);
+  background-color: rgba(212, 175, 55, 0.1);
+}
+
+.admin-status-pill.pending,
+.admin-status-pill.unread {
+  border-color: #f0b429;
+  color: #f0b429;
+  background-color: rgba(240, 180, 41, 0.08);
+}
+
+.admin-status-pill.failed,
+.admin-status-pill.cancelled {
+  border-color: #ff4d4d;
+  color: #ff8080;
+  background-color: rgba(255, 77, 77, 0.08);
+}
+
+.admin-status-pill.read {
+  border-color: var(--border-light);
+  color: var(--text-secondary);
+}
+
+.admin-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.admin-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.65rem;
+  border: 1px solid var(--border-dark);
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+  transition: var(--transition-fast);
+}
+
+.admin-mini-btn:hover:not(:disabled) {
+  border-color: var(--primary-gold);
+  color: var(--primary-gold);
+}
+
+.admin-mini-btn.danger:hover:not(:disabled) {
+  border-color: #ff4d4d;
+  color: #ff8080;
+}
+
+.admin-inquiry-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.admin-inquiry-card {
+  background-color: var(--bg-dark-gray);
+  border: 1px solid var(--border-dark);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.admin-inquiry-card.unread {
+  border-color: rgba(212, 175, 55, 0.55);
+}
+
+.admin-pricing-category {
+  margin-bottom: 2.5rem;
+}
+
+.admin-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.25rem;
+}
+
+.admin-pricing-card {
+  background-color: var(--bg-dark-gray);
+  border: 1px solid var(--border-dark);
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+@media (max-width: 1024px) {
+  .admin-kpi-grid,
+  .admin-pricing-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .admin-split-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .admin-kpi-grid,
+  .admin-pricing-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-login-card {
+    padding: 2rem 1.5rem;
+  }
+}

@@ -15,7 +15,7 @@ const WaveText = ({ text }) => (
   </>
 );
 
-const pricingData = {
+const defaultPricingData = {
   "Wedding Coverage": [
     { label: "< 50", count: "Intimate (Under 50 Guests)", price: "$50", storage: "50 GB", features: ["6 Hours of Coverage", "High-Res Digital Gallery", "300+ Edited Images", "Print Release"] },
     { label: "50-150", count: "Standard (50 - 150 Guests)", price: "$100", storage: "100 GB", features: ["8 Hours of Coverage", "Second Photographer", "Engagement Session", "500+ Edited Images"] },
@@ -60,13 +60,15 @@ const faqData = [
   }
 ];
 
-const PackagesConfigurator = () => {
+const PackagesConfigurator = ({ pricingData }) => {
   const [activeCategory, setActiveCategory] = useState("Wedding Coverage");
   const [tierIndex, setTierIndex] = useState(1);
   const [showModal, setShowModal] = useState(false);
 
   const categories = Object.keys(pricingData);
-  const activeData = pricingData[activeCategory][tierIndex];
+  const safeCategory = pricingData[activeCategory] ? activeCategory : categories[0];
+  const tiers = pricingData[safeCategory] || [];
+  const activeData = tiers[tierIndex] || tiers[0] || {};
 
   return (
     <div style={{ width: '100%', maxWidth: '800px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '3rem' }}>
@@ -103,7 +105,7 @@ const PackagesConfigurator = () => {
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5rem', backgroundColor: 'rgba(255,255,255,0.02)', padding: '2rem', border: '1px solid var(--border-color)' }}>
         <h4 style={{ fontFamily: 'var(--font-serif)', fontSize: '1.8rem', fontWeight: 400, margin: 0 }}>Select Attendee Count</h4>
         <div style={{ display: 'flex', justifyContent: 'center', gap: '1rem', width: '100%' }}>
-          {pricingData[activeCategory].map((tier, idx) => (
+          {tiers.map((tier, idx) => (
             <button
               key={tier.label}
               onClick={() => setTierIndex(idx)}
@@ -166,10 +168,25 @@ const PackagesConfigurator = () => {
 
 export default function Packages() {
   const [openFaq, setOpenFaq] = useState(-1);
+  const [pricingData, setPricingData] = useState(defaultPricingData);
   const navigate = useNavigate();
 
   useEffect(() => {
     window.scrollTo(0, 0);
+
+    let cancelled = false;
+    fetch('/api/packages')
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data?.packages && Object.keys(data.packages).length > 0) {
+          setPricingData(data.packages);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
@@ -211,7 +228,7 @@ export default function Packages() {
       {/* PACKAGES CONTENT */}
       <section style={{ backgroundColor: 'var(--bg-black)', color: 'var(--text-primary)', minHeight: '80vh', paddingTop: '60px', paddingBottom: '100px' }}>
         <div className="about-content" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', width: '100%', maxWidth: '1000px', margin: '0 auto' }}>
-          <PackagesConfigurator />
+          <PackagesConfigurator pricingData={pricingData} />
 
         </div>
       </section>

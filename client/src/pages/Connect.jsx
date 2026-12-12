@@ -1,12 +1,46 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
 import heroBg from '../assets/image.png';
 
 export default function Connect() {
+  const [email, setEmail] = useState('');
+  const [message, setMessage] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [submittedMsg, setSubmittedMsg] = useState('');
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setSubmittedMsg('');
+
+    try {
+      const res = await fetch('/api/inquiries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, message })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to submit inquiry.');
+      }
+
+      setEmail('');
+      setMessage('');
+      setSubmittedMsg(data.message || 'Thank you! Your inquiry has been received.');
+    } catch (err) {
+      setError(err.message || 'A network error occurred. Please try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <div className="app-container">
@@ -44,20 +78,37 @@ export default function Connect() {
       {/* FORM SECTION */}
       <section style={{ backgroundColor: 'var(--bg-black)', color: 'var(--text-primary)', minHeight: '80vh', paddingTop: '100px', paddingBottom: '100px', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
         <div style={{ width: '100%', maxWidth: '700px', padding: '0 2rem' }}>
-          <form style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
             
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <label style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>Email Address</label>
-              <input type="email" style={{ padding: '1rem', backgroundColor: 'var(--bg-dark-gray)', border: '1px solid var(--border-color)', color: '#fff', fontSize: '1rem' }} placeholder="hello@example.com" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={{ padding: '1rem', backgroundColor: 'var(--bg-dark-gray)', border: '1px solid var(--border-dark)', color: '#fff', fontSize: '1rem' }}
+                placeholder="hello@example.com"
+              />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <label style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', letterSpacing: '0.1em', textTransform: 'uppercase' }}>Your Message</label>
-              <textarea rows="6" style={{ padding: '1rem', backgroundColor: 'var(--bg-dark-gray)', border: '1px solid var(--border-color)', color: '#fff', fontSize: '1rem', resize: 'vertical' }} placeholder="Type your question here..."></textarea>
+              <textarea
+                rows="6"
+                required
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                style={{ padding: '1rem', backgroundColor: 'var(--bg-dark-gray)', border: '1px solid var(--border-dark)', color: '#fff', fontSize: '1rem', resize: 'vertical' }}
+                placeholder="Type your question here..."
+              />
             </div>
 
-            <button type="button" className="btn-buy-now" style={{ marginTop: '1rem' }}>
-              SUBMIT INQUIRY
+            {error && <div className="payment-error-banner">{error}</div>}
+            {submittedMsg && <div className="event-status-banner" style={{ marginBottom: 0 }}>{submittedMsg}</div>}
+
+            <button type="submit" disabled={submitting} className="btn-buy-now" style={{ marginTop: '1rem' }}>
+              {submitting ? 'SUBMITTING...' : 'SUBMIT INQUIRY'}
             </button>
 
           </form>

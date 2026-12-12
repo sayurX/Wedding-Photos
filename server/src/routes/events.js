@@ -10,7 +10,7 @@ import {
   updateEventPhoto,
   deleteEventPhoto
 } from '../utils/eventPhotoStore.js';
-import { subscribeToEvent, broadcastEvent } from '../utils/eventStreamHub.js';
+import { subscribeToEvent, broadcastEvent, broadcastAdmin } from '../utils/eventStreamHub.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -157,6 +157,7 @@ router.patch('/:orderId/settings', (req, res) => {
     });
 
     broadcastEvent(order.orderId, 'settings_updated', { eventSettings: nextSettings });
+    broadcastAdmin('orders_changed', { orderId: order.orderId });
 
     res.json({
       success: true,
@@ -214,6 +215,7 @@ router.post('/:orderId/photos', upload.array('photos', 10), (req, res) => {
     const stats = computeStats(allPhotos);
 
     broadcastEvent(order.orderId, 'photos_added', { photos: newPhotos, stats });
+    broadcastAdmin('photos_changed', { orderId: order.orderId });
 
     res.status(201).json({
       success: true,
@@ -254,6 +256,7 @@ router.patch('/:orderId/photos/:photoId', (req, res) => {
     const stats = computeStats(allPhotos);
 
     broadcastEvent(order.orderId, 'photo_updated', { photo: updatedPhoto, stats });
+    broadcastAdmin('photos_changed', { orderId: order.orderId });
 
     res.json({
       success: true,
@@ -294,6 +297,7 @@ router.delete('/:orderId/photos/:photoId', (req, res) => {
     const stats = computeStats(allPhotos);
 
     broadcastEvent(order.orderId, 'photo_deleted', { deletedId: req.params.photoId, stats });
+    broadcastAdmin('photos_changed', { orderId: order.orderId });
 
     res.json({
       success: true,

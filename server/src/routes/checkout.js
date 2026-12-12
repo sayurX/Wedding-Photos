@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
 import crypto from 'crypto';
 import { createOrder, getOrderById, updateOrder } from '../utils/orderStore.js';
+import { broadcastAdmin } from '../utils/eventStreamHub.js';
 
 const router = express.Router();
 // We no longer need a raw body webhook router for PayHere, but we'll keep the export to avoid breaking index.js imports
@@ -130,7 +131,7 @@ const parsePriceAmount = (priceString = '$0') => {
 };
 
 // Helper to send the confirmation + inline QR email
-async function sendBookingConfirmationEmail(order) {
+export async function sendBookingConfirmationEmail(order) {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
     return false;
   }
@@ -200,6 +201,8 @@ router.post('/dummy/create-session', async (req, res) => {
       createdAt: new Date().toISOString()
     });
 
+    broadcastAdmin('orders_changed', { orderId });
+
     res.json({ success: true, orderId, order });
   } catch (error) {
     console.error('Error creating dummy payment session:', error);
@@ -240,6 +243,7 @@ router.post('/dummy/complete', async (req, res) => {
         status: outcome,
         updatedAt: new Date().toISOString()
       });
+      broadcastAdmin('orders_changed', { orderId });
       return res.json({ success: true, status: outcome, order: updated });
     }
 
@@ -289,6 +293,8 @@ router.post('/dummy/complete', async (req, res) => {
       qrCodeDataUri,
       emailSent
     });
+
+    broadcastAdmin('orders_changed', { orderId });
 
     res.json({ success: true, status: 'paid', order: paidOrder });
   } catch (error) {

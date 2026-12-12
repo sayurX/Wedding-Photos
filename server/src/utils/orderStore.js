@@ -75,3 +75,14 @@ export function listOrders() {
   const orders = readOrdersMap();
   return Object.values(orders).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 }
+
+/**
+ * Deletes an order by its orderId and returns true if deleted.
+ */
+export function deleteOrder(orderId) {
+  const orders = readOrdersMap();
+  if (!orders[orderId]) return false;
+  delete orders[orderId];
+  writeOrdersMap(orders);
+  return true;
+}

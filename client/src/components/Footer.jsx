@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 export default function Footer() {
   const navigate = useNavigate();
@@ -44,9 +44,10 @@ export default function Footer() {
         </div>
         <div className="footer-col footer-col-right" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
           <div className="footer-legal">
-            <a href="#">PRIVACY POLICY</a>
-            <a href="#">TERMS OF SERVICE</a>
-            <a href="#">COOKIE POLICY</a>
+            <Link to="/privacy-policy" onClick={() => window.scrollTo(0, 0)}>PRIVACY POLICY</Link>
+            <Link to="/terms-of-service" onClick={() => window.scrollTo(0, 0)}>TERMS OF SERVICE</Link>
+            <Link to="/cookie-policy" onClick={() => window.scrollTo(0, 0)}>COOKIE POLICY</Link>
+            <Link to="/legal" onClick={() => window.scrollTo(0, 0)}>LEGAL</Link>
           </div>
           <div className="footer-copyright-text">
             &copy; 2026 CAMERO by NutzyCraft

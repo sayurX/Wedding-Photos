@@ -1,6 +1,8 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 export default function CheckoutModal({ isOpen, onClose, packageData }) {
+  const navigate = useNavigate();
   const [step, setStep] = useState(1); // 1: Details, 2: Code, 3: Payment Intent
   const [formData, setFormData] = useState({
     firstName: '',
@@ -12,10 +14,6 @@ export default function CheckoutModal({ isOpen, onClose, packageData }) {
   const [code, setCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-
-  // PayHere State
-  const formRef = useRef(null);
-  const [payHereData, setPayHereData] = useState(null);
 
   if (!isOpen) return null;
 
@@ -81,42 +79,20 @@ export default function CheckoutModal({ isOpen, onClose, packageData }) {
     setError('');
 
     try {
-      const response = await fetch('/api/checkout/payhere/hash', {
+      const response = await fetch('/api/checkout/dummy/create-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          booking: { ...formData, packageDetails: packageData }
+          booking: { ...formData, packageDetails: packageData },
+          clientOrigin: window.location.origin
         })
       });
 
       const data = await response.json();
 
-      if (response.ok && data.hash) {
-        // Prepare PayHere Form Data
-        setPayHereData({
-          merchant_id: data.merchantId,
-          return_url: `${window.location.origin}/success`,
-          cancel_url: `${window.location.origin}/packages`,
-          notify_url: `${window.location.origin}/api/checkout/payhere/notify`, // Note: usually needs an ngrok URL in local dev
-          order_id: data.orderId,
-          items: `${packageData?.name} - ${packageData?.count}`,
-          currency: data.currency,
-          amount: data.amount,
-          first_name: formData.firstName,
-          last_name: formData.lastName,
-          email: formData.email,
-          phone: formData.phone,
-          address: 'No. 1, Galle Road', // Placeholder as it's required
-          city: 'Colombo',
-          country: 'Sri Lanka',
-          hash: data.hash
-        });
-
-        // Use a short timeout to let React render the form, then submit it
-        setTimeout(() => {
-          if (formRef.current) formRef.current.submit();
-        }, 100);
-
+      if (response.ok && data.orderId) {
+        onClose?.();
+        navigate(`/payment?order_id=${encodeURIComponent(data.orderId)}`);
       } else {
         setError(data.error || 'Failed to initialize payment. Please try again.');
         setLoading(false);
@@ -124,8 +100,6 @@ export default function CheckoutModal({ isOpen, onClose, packageData }) {
     } catch (err) {
       setError('A network error occurred. Please try again.');
       setLoading(false);
-    } finally {
-      // Don't set loading false if successful, as it will redirect
     }
   };
 
@@ -269,30 +243,8 @@ export default function CheckoutModal({ isOpen, onClose, packageData }) {
               {loading ? 'REDIRECTING...' : `PROCEED TO SECURE CHECKOUT`}
             </button>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', marginTop: '1rem' }}>
-              You will be redirected to PayHere to securely process your payment.
+              You will be redirected to our test Dummy Payment Gateway to simulate payment.
             </p>
-
-            {/* Hidden PayHere Checkout Form */}
-            {payHereData && (
-              <form ref={formRef} method="post" action="https://sandbox.payhere.lk/pay/checkout" style={{ display: 'none' }}>
-                <input type="hidden" name="merchant_id" value={payHereData.merchant_id} />
-                <input type="hidden" name="return_url" value={payHereData.return_url} />
-                <input type="hidden" name="cancel_url" value={payHereData.cancel_url} />
-                <input type="hidden" name="notify_url" value={payHereData.notify_url} />
-                <input type="hidden" name="order_id" value={payHereData.order_id} />
-                <input type="hidden" name="items" value={payHereData.items} />
-                <input type="hidden" name="currency" value={payHereData.currency} />
-                <input type="hidden" name="amount" value={payHereData.amount} />
-                <input type="hidden" name="first_name" value={payHereData.first_name} />
-                <input type="hidden" name="last_name" value={payHereData.last_name} />
-                <input type="hidden" name="email" value={payHereData.email} />
-                <input type="hidden" name="phone" value={payHereData.phone} />
-                <input type="hidden" name="address" value={payHereData.address} />
-                <input type="hidden" name="city" value={payHereData.city} />
-                <input type="hidden" name="country" value={payHereData.country} />
-                <input type="hidden" name="hash" value={payHereData.hash} />
-              </form>
-            )}
           </div>
         )}
 

@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import fs from 'fs';
 import photosRouter from './routes/photos.js';
 import checkoutRouter, { webhookRouter } from './routes/checkout.js';
+import eventsRouter from './routes/events.js';
 
 // Setup environment variables
 dotenv.config();
@@ -48,6 +49,9 @@ app.use('/api/photos', photosRouter);
 
 // Checkout API routes
 app.use('/api/checkout', checkoutRouter);
+
+// Event gallery & couple dashboard API routes
+app.use('/api/events', eventsRouter);
 
 // Global Error Handler
 app.use((err, req, res, next) => {

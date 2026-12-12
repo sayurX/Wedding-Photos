@@ -2,6 +2,7 @@ import express from 'express';
 import nodemailer from 'nodemailer';
 import QRCode from 'qrcode';
 import crypto from 'crypto';
+import { createOrder, getOrderById, updateOrder } from '../utils/orderStore.js';
 
 const router = express.Router();
 // We no longer need a raw body webhook router for PayHere, but we'll keep the export to avoid breaking index.js imports
@@ -119,6 +120,180 @@ router.post('/verify-code', async (req, res) => {
   } catch (error) {
     console.error('Error verifying code:', error);
     res.status(500).json({ error: 'Failed to verify code' });
+  }
+});
+
+// Helper to parse numeric amount from formatted price strings like "$50" or "$2,500"
+const parsePriceAmount = (priceString = '$0') => {
+  const numeric = parseFloat(String(priceString).replace(/[^0-9.]/g, ''));
+  return Number.isFinite(numeric) ? numeric.toFixed(2) : '0.00';
+};
+
+// Helper to send the confirmation + inline QR email
+async function sendBookingConfirmationEmail(order) {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    return false;
+  }
+
+  const { booking, qrCodeDataUri, orderId, galleryUrl } = order;
+  const transporter = nodemailer.createTransport({
+    service: 'gmail',
+    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS }
+  });
+
+  const mailOptions = {
+    from: `"CAMERO Studio" <${process.env.EMAIL_USER}>`,
+    to: booking.email,
+    subject: `Payment Successful - Your Camero QR Code (${orderId})`,
+    html: `
+      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #333;">Payment Successful!</h2>
+        <p>Hi ${booking.firstName || 'there'},</p>
+        <p>Thank you for booking the <strong>${booking.packageDetails?.name || 'CAMERO'}</strong> package (${booking.packageDetails?.count || ''})! Your payment has been confirmed.</p>
+        <p><strong>Order Reference:</strong> ${orderId}</p>
+        <p>Below is your custom QR code for the event on <strong>${booking.date}</strong>. You can print this on your menus, welcome signs, and table centerpieces.</p>
+
+        <div style="text-align: center; margin: 30px 0;">
+          <img src="cid:qrcode" alt="Your Custom QR Code" style="width: 250px; border: 1px solid #ddd; border-radius: 8px; padding: 10px;" />
+        </div>
+
+        <p style="font-size: 14px; color: #555; text-align: center;">
+          Gallery Link: <a href="${galleryUrl}">${galleryUrl}</a>
+        </p>
+
+        <p style="color: #888; font-size: 14px; text-align: center;">
+          <em>Note: This QR code will be activated 12 hours before your provided date (${booking.date}).</em>
+        </p>
+
+        <hr style="border: 0; border-top: 1px solid #eee; margin: 30px 0;" />
+        <p>Best regards,<br/>The Camero Team</p>
+      </div>
+    `,
+    attachments: [{ filename: `camero-qr-${orderId}.png`, path: qrCodeDataUri, cid: 'qrcode' }]
+  };
+
+  await transporter.sendMail(mailOptions);
+  return true;
+}
+
+// POST /api/checkout/dummy/create-session
+router.post('/dummy/create-session', async (req, res) => {
+  try {
+    const { booking, clientOrigin } = req.body;
+
+    if (!booking || !booking.email) {
+      return res.status(400).json({ error: 'Booking details are required' });
+    }
+
+    const orderId = `PKG-${Date.now()}`;
+    const amount = parsePriceAmount(booking.packageDetails?.price);
+    const currency = 'USD';
+    const clientBaseUrl = (clientOrigin || process.env.CLIENT_URL || 'http://localhost:5174').replace(/\/$/, '');
+
+    const order = createOrder({
+      orderId,
+      status: 'pending',
+      amount,
+      currency,
+      booking,
+      clientBaseUrl,
+      createdAt: new Date().toISOString()
+    });
+
+    res.json({ success: true, orderId, order });
+  } catch (error) {
+    console.error('Error creating dummy payment session:', error);
+    res.status(500).json({ error: 'Failed to create payment session' });
+  }
+});
+
+// GET /api/checkout/orders/:orderId
+router.get('/orders/:orderId', (req, res) => {
+  try {
+    const order = getOrderById(req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+    res.json({ success: true, order });
+  } catch (error) {
+    console.error('Error fetching order:', error);
+    res.status(500).json({ error: 'Failed to load order' });
+  }
+});
+
+// POST /api/checkout/dummy/complete
+router.post('/dummy/complete', async (req, res) => {
+  try {
+    const { orderId, outcome, cardLast4 } = req.body;
+
+    if (!orderId || !['success', 'failed', 'cancelled'].includes(outcome)) {
+      return res.status(400).json({ error: 'Valid orderId and outcome (success, failed, cancelled) are required' });
+    }
+
+    const existing = getOrderById(orderId);
+    if (!existing) {
+      return res.status(404).json({ error: 'Order not found' });
+    }
+
+    if (outcome === 'failed' || outcome === 'cancelled') {
+      const updated = updateOrder(orderId, {
+        status: outcome,
+        updatedAt: new Date().toISOString()
+      });
+      return res.json({ success: true, status: outcome, order: updated });
+    }
+
+    // Idempotent return if already paid
+    if (existing.status === 'paid' && existing.qrCodeDataUri) {
+      return res.json({ success: true, status: 'paid', order: existing });
+    }
+
+    const baseUrl = (existing.clientBaseUrl || process.env.CLIENT_URL || 'http://localhost:5174').replace(/\/$/, '');
+    const galleryUrl = `${baseUrl}/event/${orderId}`;
+    const dashboardUrl = `${baseUrl}/dashboard/${orderId}`;
+
+    const qrCodeDataUri = await QRCode.toDataURL(galleryUrl, {
+      width: 320,
+      margin: 2,
+      color: { dark: '#000000', light: '#ffffff' }
+    });
+
+    const sanitizedLast4 = String(cardLast4 || '4242').replace(/\D/g, '').slice(-4) || '4242';
+    const orderForEmail = {
+      ...existing,
+      orderId,
+      galleryUrl,
+      dashboardUrl,
+      qrCodeDataUri
+    };
+
+    let emailSent = false;
+    try {
+      emailSent = await sendBookingConfirmationEmail(orderForEmail);
+      if (emailSent) {
+        console.log(`[DUMMY CHECKOUT] Confirmation email with QR sent to ${existing.booking.email} (${orderId})`);
+      }
+    } catch (mailError) {
+      console.warn(`[DUMMY CHECKOUT] Confirmation email failed (${mailError.message})`);
+      emailSent = false;
+    }
+
+    const paidOrder = updateOrder(orderId, {
+      status: 'paid',
+      paidAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      paymentMethod: 'Dummy Payment Gateway',
+      cardLast4: sanitizedLast4,
+      galleryUrl,
+      dashboardUrl,
+      qrCodeDataUri,
+      emailSent
+    });
+
+    res.json({ success: true, status: 'paid', order: paidOrder });
+  } catch (error) {
+    console.error('Error completing dummy payment:', error);
+    res.status(500).json({ error: 'Failed to complete payment' });
   }
 });
 

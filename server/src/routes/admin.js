@@ -16,10 +16,11 @@ import { listInquiries, updateInquiry, deleteInquiry } from '../utils/inquirySto
 import { getPackages, savePackages } from '../utils/packageStore.js';
 import { subscribeAdmin, broadcastAdmin, broadcastEvent } from '../utils/eventStreamHub.js';
 import { sendBookingConfirmationEmail } from './checkout.js';
+import { deleteFromR2, deleteManyFromR2 } from '../utils/r2Storage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const UPLOADS_DIR = path.join(__dirname, '../../uploads');
+const UPLOADS_DIR = process.env.VERCEL ? '/tmp/camero-uploads' : path.join(__dirname, '../../uploads');
 
 const router = Router();
 
@@ -272,7 +273,7 @@ router.post('/orders/:orderId/resend-qr', requireAdmin, async (req, res) => {
 });
 
 // DELETE /api/admin/orders/:orderId - Remove order + all associated event photos
-router.delete('/orders/:orderId', requireAdmin, (req, res) => {
+router.delete('/orders/:orderId', requireAdmin, async (req, res) => {
   try {
     const { orderId } = req.params;
     const deleted = deleteOrder(orderId);
@@ -281,7 +282,15 @@ router.delete('/orders/:orderId', requireAdmin, (req, res) => {
     }
 
     const removedPhotos = deleteAllEventPhotos(orderId);
-    removedPhotos.forEach(unlinkPhotoFile);
+    const r2Keys = removedPhotos
+      .filter((p) => p.storageProvider === 'r2' && p.objectKey)
+      .map((p) => p.objectKey);
+    if (r2Keys.length > 0) {
+      await deleteManyFromR2(r2Keys);
+    }
+    removedPhotos
+      .filter((p) => p.storageProvider !== 'r2')
+      .forEach(unlinkPhotoFile);
 
     broadcastAdmin('orders_changed', { orderId });
     if (removedPhotos.length > 0) {
@@ -324,7 +333,7 @@ router.patch('/photos/:orderId/:photoId', requireAdmin, (req, res) => {
 });
 
 // DELETE /api/admin/photos/:orderId/:photoId - Delete photo globally
-router.delete('/photos/:orderId/:photoId', requireAdmin, (req, res) => {
+router.delete('/photos/:orderId/:photoId', requireAdmin, async (req, res) => {
   try {
     const { orderId, photoId } = req.params;
     const removed = deleteEventPhoto(orderId, photoId);
@@ -332,7 +341,11 @@ router.delete('/photos/:orderId/:photoId', requireAdmin, (req, res) => {
       return res.status(404).json({ error: 'Photo not found.' });
     }
 
-    unlinkPhotoFile(removed);
+    if (removed.storageProvider === 'r2' && removed.objectKey) {
+      await deleteFromR2(removed.objectKey);
+    } else {
+      unlinkPhotoFile(removed);
+    }
 
     const stats = computeEventStats(getEventPhotos(orderId));
     broadcastEvent(orderId, 'photo_deleted', { deletedId: photoId, stats });

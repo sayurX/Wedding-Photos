@@ -484,7 +484,7 @@ export default function CoupleDashboard() {
 
                               <div style={{ display: 'flex', gap: '0.4rem' }}>
                                 <a
-                                  href={photo.url}
+                                  href={`/api/events/${encodeURIComponent(orderId)}/photos/${encodeURIComponent(photo.id)}/download`}
                                   download={photo.originalName || photo.filename || 'photo.jpg'}
                                   className="dash-icon-btn"
                                   title="Download photo"

@@ -20,9 +20,9 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Enable CORS
+// Enable CORS (supports same-origin Vercel requests and local dev origins)
 app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
+  origin: process.env.VERCEL ? true : (process.env.CLIENT_URL || 'http://localhost:5173'),
   credentials: true
 }));
 
@@ -33,8 +33,8 @@ app.use('/api/checkout/webhook', express.raw({ type: 'application/json' }), webh
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Ensure upload directory exists
-const uploadsDir = path.join(__dirname, '../uploads');
+// Ensure upload directory exists (use writable /tmp on Vercel serverless)
+const uploadsDir = process.env.VERCEL ? '/tmp/camero-uploads' : path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
@@ -69,8 +69,12 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: err.message || 'Internal Server Error' });
 });
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`✨ Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
-  console.log(`📁 Uploads served at http://localhost:${PORT}/uploads/`);
-});
+// Start Server locally; export Express app for Vercel serverless runtime
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`✨ Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+    console.log(`📁 Uploads served at http://localhost:${PORT}/uploads/`);
+  });
+}
+
+export default app;

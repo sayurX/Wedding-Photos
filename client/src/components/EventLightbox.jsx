@@ -79,7 +79,11 @@ export default function EventLightbox({ photos, activeIndex, onClose, onNavigate
               {activeIndex + 1} / {photos.length}
             </span>
             <a
-              href={photo.url}
+              href={
+                photo.orderId && photo.id
+                  ? `/api/events/${encodeURIComponent(photo.orderId)}/photos/${encodeURIComponent(photo.id)}/download`
+                  : photo.url
+              }
               download={photo.originalName || photo.filename || 'camero-photo.jpg'}
               className="dash-btn"
               style={{ padding: '0.55rem 0.95rem' }}

@@ -274,24 +274,75 @@ export default function GuestEventGallery() {
       );
 
       try {
-        const formData = new FormData();
-        formData.append('photos', item.file);
-        formData.append('guestName', item.guestName || 'Wedding Guest');
-        formData.append('category', item.category || 'Candid');
-        formData.append('caption', item.caption || '');
-
-        const res = await fetch(`/api/events/${encodeURIComponent(orderId)}/photos`, {
+        const fileName = item.fileName || item.file.name || 'photo.jpg';
+        const mimeType = item.file.type || 'image/jpeg';
+        const presignRes = await fetch(`/api/events/${encodeURIComponent(orderId)}/photos/presign`, {
           method: 'POST',
-          body: formData
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            filename: fileName,
+            mimeType,
+            sizeBytes: item.file.size || 0
+          })
         });
-        const data = await res.json();
+        const presignData = await presignRes.json();
 
-        if (!res.ok) {
-          throw new Error(data.error || 'Upload failed.');
+        if (!presignRes.ok) {
+          throw new Error(presignData.error || 'Failed to prepare upload.');
+        }
+
+        let uploadedPhotos = [];
+
+        if (presignData.mode === 'r2' && presignData.uploadUrl) {
+          const putRes = await fetch(presignData.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': mimeType },
+            body: item.file
+          });
+          if (!putRes.ok) {
+            throw new Error(`Direct R2 upload failed (${putRes.status}).`);
+          }
+
+          const confirmRes = await fetch(`/api/events/${encodeURIComponent(orderId)}/photos/confirm`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              objectKey: presignData.objectKey,
+              publicUrl: presignData.publicUrl,
+              originalName: fileName,
+              mimeType,
+              sizeBytes: item.file.size || 0,
+              guestName: item.guestName || 'Wedding Guest',
+              category: item.category || 'Candid',
+              caption: item.caption || ''
+            })
+          });
+          const confirmData = await confirmRes.json();
+          if (!confirmRes.ok) {
+            throw new Error(confirmData.error || 'Failed to confirm upload.');
+          }
+          uploadedPhotos = confirmData.uploadedPhotos || [];
+        } else {
+          const formData = new FormData();
+          formData.append('photos', item.file);
+          formData.append('guestName', item.guestName || 'Wedding Guest');
+          formData.append('category', item.category || 'Candid');
+          formData.append('caption', item.caption || '');
+
+          const res = await fetch(`/api/events/${encodeURIComponent(orderId)}/photos`, {
+            method: 'POST',
+            body: formData
+          });
+          const data = await res.json();
+
+          if (!res.ok) {
+            throw new Error(data.error || 'Upload failed.');
+          }
+          uploadedPhotos = data.uploadedPhotos || [];
         }
 
         await deleteQueuedUpload(item.id);
-        mergeIncomingPhotos(data.uploadedPhotos);
+        mergeIncomingPhotos(uploadedPhotos);
 
         setQueueItems((prev) =>
           prev.map((entry) =>
@@ -793,7 +844,7 @@ export default function GuestEventGallery() {
                               Tap photo to view
                             </span>
                             <a
-                              href={photo.url}
+                              href={`/api/events/${encodeURIComponent(orderId)}/photos/${encodeURIComponent(photo.id)}/download`}
                               download={photo.originalName || photo.filename || 'camero-photo.jpg'}
                               className="dash-icon-btn"
                               title="Download photo"

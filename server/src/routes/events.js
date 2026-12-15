@@ -11,10 +11,16 @@ import {
   deleteEventPhoto
 } from '../utils/eventPhotoStore.js';
 import { subscribeToEvent, broadcastEvent, broadcastAdmin } from '../utils/eventStreamHub.js';
+import {
+  isR2Configured,
+  createPresignedUpload,
+  createPresignedDownloadUrl,
+  deleteFromR2
+} from '../utils/r2Storage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const UPLOADS_DIR = path.join(__dirname, '../../uploads');
+const UPLOADS_DIR = process.env.VERCEL ? '/tmp/camero-uploads' : path.join(__dirname, '../../uploads');
 
 const router = Router();
 
@@ -170,7 +176,151 @@ router.patch('/:orderId/settings', (req, res) => {
   }
 });
 
-// POST /api/events/:orderId/photos - Upload up to 10 guest photos
+// POST /api/events/:orderId/photos/presign - Get direct R2 upload URL (or local fallback mode)
+router.post('/:orderId/photos/presign', async (req, res) => {
+  try {
+    const order = getOrderById(req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Event not found.' });
+    }
+
+    const settings = getDefaultSettings(order);
+    if (!settings.uploadsEnabled) {
+      return res.status(403).json({ error: 'Guest uploads are currently paused by the couple.' });
+    }
+
+    const { filename = 'photo.jpg', mimeType = 'image/jpeg', sizeBytes = 0 } = req.body || {};
+    const allowed = /jpeg|jpg|png|webp|gif/;
+    const extOk = allowed.test(path.extname(String(filename)).toLowerCase() || '.jpg');
+    const mimeOk = allowed.test(String(mimeType).toLowerCase());
+
+    if (!extOk || !mimeOk) {
+      return res.status(400).json({ error: 'Only image files (jpg, jpeg, png, webp, gif) are allowed!' });
+    }
+
+    if (Number(sizeBytes) > 20 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Photo size exceeds the 20MB limit.' });
+    }
+
+    if (!isR2Configured()) {
+      return res.json({ success: true, mode: 'local' });
+    }
+
+    const { uploadUrl, objectKey, publicUrl } = await createPresignedUpload({
+      orderId: order.orderId,
+      filename,
+      mimeType
+    });
+
+    res.json({
+      success: true,
+      mode: 'r2',
+      uploadUrl,
+      objectKey,
+      publicUrl
+    });
+  } catch (error) {
+    console.error('Error generating R2 presigned upload URL:', error);
+    res.status(500).json({ error: 'Failed to prepare photo upload.' });
+  }
+});
+
+// POST /api/events/:orderId/photos/confirm - Persist metadata after direct R2 upload
+router.post('/:orderId/photos/confirm', (req, res) => {
+  try {
+    const order = getOrderById(req.params.orderId);
+    if (!order) {
+      return res.status(404).json({ error: 'Event not found.' });
+    }
+
+    const settings = getDefaultSettings(order);
+    if (!settings.uploadsEnabled) {
+      return res.status(403).json({ error: 'Guest uploads are currently paused by the couple.' });
+    }
+
+    const {
+      objectKey,
+      publicUrl,
+      originalName,
+      sizeBytes,
+      guestName,
+      caption,
+      category
+    } = req.body || {};
+
+    const expectedPrefix = `events/${order.orderId}/`;
+    if (!objectKey || !String(objectKey).startsWith(expectedPrefix) || !publicUrl) {
+      return res.status(400).json({ error: 'Invalid uploaded object reference.' });
+    }
+
+    const now = Date.now();
+    const newPhoto = {
+      id: `${now}-r2-${Math.round(Math.random() * 1e5)}`,
+      orderId: order.orderId,
+      storageProvider: 'r2',
+      objectKey: String(objectKey),
+      filename: path.basename(String(objectKey)),
+      originalName: String(originalName || path.basename(String(objectKey))),
+      url: String(publicUrl),
+      guestName: String(guestName || '').trim() || 'Wedding Guest',
+      caption: String(caption || '').trim(),
+      category: String(category || 'Candid').trim() || 'Candid',
+      sizeBytes: Number(sizeBytes) || 0,
+      favorite: false,
+      hidden: false,
+      createdAt: new Date(now).toISOString()
+    };
+
+    const allPhotos = addEventPhotos(order.orderId, [newPhoto]);
+    const stats = computeStats(allPhotos);
+
+    broadcastEvent(order.orderId, 'photos_added', { photos: [newPhoto], stats });
+    broadcastAdmin('photos_changed', { orderId: order.orderId });
+
+    res.status(201).json({
+      success: true,
+      uploadedCount: 1,
+      uploadedPhotos: [newPhoto],
+      photos: allPhotos,
+      stats
+    });
+  } catch (error) {
+    console.error('Error confirming R2 upload:', error);
+    res.status(500).json({ error: 'Failed to save uploaded photo.' });
+  }
+});
+
+// GET /api/events/:orderId/photos/:photoId/download - Attachment download for R2 or local files
+router.get('/:orderId/photos/:photoId/download', async (req, res) => {
+  try {
+    const photos = getEventPhotos(req.params.orderId);
+    const photo = photos.find((p) => p.id === req.params.photoId);
+    if (!photo) {
+      return res.status(404).json({ error: 'Photo not found.' });
+    }
+
+    const downloadName = photo.originalName || photo.filename || 'camero-photo.jpg';
+
+    if (photo.storageProvider === 'r2' && photo.objectKey && isR2Configured()) {
+      const signedUrl = await createPresignedDownloadUrl(photo.objectKey, downloadName);
+      return res.redirect(302, signedUrl);
+    }
+
+    if (photo.filename) {
+      const filePath = path.join(UPLOADS_DIR, path.basename(photo.filename));
+      if (fs.existsSync(filePath)) {
+        return res.download(filePath, downloadName);
+      }
+    }
+
+    res.status(404).json({ error: 'Photo file not found.' });
+  } catch (error) {
+    console.error('Error downloading photo:', error);
+    res.status(500).json({ error: 'Failed to download photo.' });
+  }
+});
+
+// POST /api/events/:orderId/photos - Upload up to 10 guest photos (local fallback)
 router.post('/:orderId/photos', upload.array('photos', 10), (req, res) => {
   const uploadedFiles = req.files || [];
 
@@ -270,7 +420,7 @@ router.patch('/:orderId/photos/:photoId', (req, res) => {
 });
 
 // DELETE /api/events/:orderId/photos/:photoId - Remove photo metadata and file
-router.delete('/:orderId/photos/:photoId', (req, res) => {
+router.delete('/:orderId/photos/:photoId', async (req, res) => {
   try {
     const order = getOrderById(req.params.orderId);
     if (!order) {
@@ -282,7 +432,9 @@ router.delete('/:orderId/photos/:photoId', (req, res) => {
       return res.status(404).json({ error: 'Photo not found in this event.' });
     }
 
-    if (removed.filename) {
+    if (removed.storageProvider === 'r2' && removed.objectKey) {
+      await deleteFromR2(removed.objectKey);
+    } else if (removed.filename) {
       const filePath = path.join(UPLOADS_DIR, path.basename(removed.filename));
       if (fs.existsSync(filePath)) {
         try {
